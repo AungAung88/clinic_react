@@ -1,0 +1,37 @@
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { config } from './config.js';
+import authRoutes from './routes/auth.js';
+import usersRoutes from './routes/users.js';
+import { notFoundHandler, errorHandler } from './middleware/errors.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json());
+  app.use(cookieParser());
+
+  app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+  app.use('/api/auth', authRoutes);
+  app.use('/api/users', usersRoutes);
+  app.use('/api', notFoundHandler);
+
+  // Serve the built SPA when available (production); in dev the Vite
+  // dev server runs separately and proxies /api here.
+  const dist = path.resolve(config.clientDist);
+  if (existsSync(dist)) {
+    app.use(express.static(dist));
+    app.use((req, res, next) => {
+      if (req.method === 'GET' && !req.path.startsWith('/api')) {
+        return res.sendFile(path.join(dist, 'index.html'));
+      }
+      next();
+    });
+  }
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

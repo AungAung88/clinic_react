@@ -38,11 +38,11 @@ Replace paper-based and ad-hoc spreadsheet workflows with a single web applicati
 ## 3. Functional Requirements
 
 ### 3.1 Patient Management
-- **FR-1.1** Register a new patient with: name, date of birth, gender, contact info, address, emergency contact, ID/insurance number.
-- **FR-1.2** Search patients by name, phone, or ID; view and edit demographics.
+- **FR-1.1** Register a new patient with: name, Father's name, gender, contact info, address, emergency contact, book number.
+- **FR-1.2** Search patients by name, phone, or book number; view and edit demographics.
 - **FR-1.3** Maintain a chronological record of visits per patient.
 - **FR-1.4** Flag patients (e.g., allergies, VIP, outstanding balance) with visible alerts.
-- **FR-1.5** Prevent duplicate records via name + date-of-birth + phone matching during registration.
+- **FR-1.5** Prevent duplicate records via name + Father's name + phone matching during registration.
 - **FR-1.6** Soft-delete patients; full deletion restricted to Administrator.
 
 ### 3.2 Appointment Scheduling
@@ -109,24 +109,43 @@ Replace paper-based and ad-hoc spreadsheet workflows with a single web applicati
 
 ---
 
-## 6. Proposed Technical Approach *(to be confirmed)*
+## 6. Technical Approach *(confirmed)*
 
-- **Frontend:** React or Vue SPA served by the backend.
-- **Backend:** Node.js (Express/NestJS) or Python (FastAPI/Django) REST API.
+- **Frontend:** React SPA (Vite), served statically and consuming a REST API.
+- **Backend:** Node.js with Express, REST API.
 - **Database:** PostgreSQL.
 - **Auth:** Session or JWT-based, server-side RBAC.
 - **Deployment:** Docker Compose on a single server; reverse proxy with TLS.
+
+### Repository layout (monorepo)
+
+```
+clinic/
+├── plan.md
+├── client/          # React (Vite) frontend
+├── server/          # Node/Express backend
+│   ├── src/
+│   │   ├── routes/
+│   │   ├── middleware/   # auth, RBAC, validation, error handling
+│   │   ├── db/           # schema, migrations, seed
+│   │   └── app.js
+│   └── package.json
+└── docker-compose.yml    # postgres + app services
+```
 
 ---
 
 ## 7. Milestones (suggested)
 
-1. **M1 — Foundation:** project setup, auth, RBAC, user management.
-2. **M2 — Patients:** registration, search, profiles, flags.
-3. **M3 — Appointments:** calendar, scheduling, status workflow.
-4. **M4 — Clinical records:** visit notes, prescriptions, test orders.
-5. **M5 — Billing:** invoices, payments, PDF output.
-6. **M6 — Dashboard, reports, audit log, polish.**
+1. ✅ **M1 — Foundation:** project setup, auth, RBAC, user management.
+2. ⬜ **M2 — Patients:** registration, search, profiles, flags.
+3. ⬜ **M3 — Appointments:** calendar, scheduling, status workflow.
+4. ⬜ **M4 — Clinical records:** visit notes, prescriptions, test orders.
+5. ⬜ **M5 — Billing:** invoices, payments, PDF output.
+6. ⬜ **M6 — Dashboard, reports, audit log UI.**
+
+**Decisions made:** multi-user from day one (three roles, session auth,
+optimistic concurrency with conflict detection, audit logging).
 
 ---
 

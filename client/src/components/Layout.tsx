@@ -1,0 +1,38 @@
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth';
+
+export function Layout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="topbar-brand">🏥 Clinic</div>
+        <nav className="topbar-nav">
+          <NavLink to="/" end>
+            Dashboard
+          </NavLink>
+          {user?.role === 'admin' && <NavLink to="/users">Users</NavLink>}
+        </nav>
+        <div className="topbar-user">
+          <span className="user-meta">
+            {user?.full_name}
+            <span className={`badge badge-${user?.role}`}>{user?.role}</span>
+          </span>
+          <button className="btn btn-ghost" onClick={handleLogout}>
+            Sign out
+          </button>
+        </div>
+      </header>
+      <main className="page">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
