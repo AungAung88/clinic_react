@@ -148,3 +148,62 @@ export interface Visit {
   prescriptions?: Prescription[];
   test_orders?: TestOrder[];
 }
+
+/* ---------- billing (M5) ---------- */
+
+export type PriceCategory =
+  | 'consultation'
+  | 'procedure'
+  | 'test'
+  | 'medicine'
+  | 'other';
+
+export interface PriceItem {
+  id: number;
+  name: string;
+  category: PriceCategory;
+  unit_price: string;
+  is_active: boolean;
+  version: number;
+}
+
+export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'void';
+export type PaymentMethod = 'cash' | 'card' | 'insurance';
+
+export interface InvoiceItem {
+  id: number;
+  description: string;
+  category: PriceCategory;
+  quantity: number;
+  unit_price: string;
+  amount: string;
+}
+
+export interface Payment {
+  id: number;
+  amount: string;
+  method: PaymentMethod;
+  reference: string | null;
+  paid_at: string;
+  created_at: string;
+}
+
+export interface Invoice {
+  id: number;
+  invoice_number: string | null;
+  patient_id: number;
+  visit_id: number | null;
+  status: InvoiceStatus;
+  subtotal: string;
+  total: string;
+  paid_amount: string;
+  insurance_claim_ref: string | null;
+  notes: string | null;
+  version: number;
+  created_at: string;
+  patient_name: string;
+  visit_date: string | null;
+  balance?: string;
+  items?: InvoiceItem[];
+  payments?: Payment[];
+}

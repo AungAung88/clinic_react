@@ -85,3 +85,11 @@ export const minutesOf = (hhmm: string): number => {
 
 export const hhmmOf = (minutes: number): string =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/* ---------- money (plain 2-decimal amounts) ---------- */
+
+export const fmtMoney = (n: string | number | null | undefined): string =>
+  Number(n ?? 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });

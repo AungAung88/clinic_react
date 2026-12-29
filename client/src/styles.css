@@ -1146,6 +1146,119 @@ h3 {
   }
 }
 
+/* ---------- Billing (M5) ---------- */
+
+.inv-unpaid {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #b91c1c;
+}
+
+.inv-partial {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #b45309;
+}
+
+.inv-paid {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #15803d;
+}
+
+.inv-void {
+  background: #f1f5f9;
+  border-color: var(--border);
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+
+.badge-lg {
+  font-size: 0.9rem;
+  padding: 0.35rem 0.7rem;
+}
+
+.row-muted td {
+  opacity: 0.55;
+}
+
+.inv-row {
+  display: grid;
+  grid-template-columns: 1fr 130px 70px 110px 90px 28px;
+  gap: 0.4rem;
+  align-items: center;
+  margin-bottom: 0.4rem;
+}
+
+.inv-row input,
+.inv-row select,
+.inline-form select {
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  min-width: 0;
+}
+
+.inv-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+
+.inv-total-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  font-size: 1.05rem;
+}
+
+.totals {
+  margin: 1rem 0 0 auto;
+  max-width: 320px;
+}
+
+.totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.totals dt {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.totals dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.balance-due dd {
+  color: #b91c1c;
+}
+
+.balance-clear dd {
+  color: #15803d;
+}
+
+.pay-form {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 700px) {
+  .inv-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 /* ---------- Misc ---------- */
 
 .spinner {

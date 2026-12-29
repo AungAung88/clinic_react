@@ -20,6 +20,7 @@ export function Layout() {
           </NavLink>
           <NavLink to="/patients">Patients</NavLink>
           <NavLink to="/appointments">Appointments</NavLink>
+          <NavLink to="/billing">Billing</NavLink>
           {user?.role === 'admin' && <NavLink to="/users">Users</NavLink>}
         </nav>
         <div className="topbar-user">

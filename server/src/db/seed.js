@@ -89,10 +89,40 @@ async function ensureDemoAppointments() {
   console.log(`seeded ${slots.length} demo appointments for ${date}`);
 }
 
+async function ensurePriceList() {
+  const existing = await query('SELECT count(*)::int AS n FROM price_items');
+  if (existing.rows[0].n > 0) {
+    console.log(`price list already has ${existing.rows[0].n} item(s)`);
+    return;
+  }
+  const items = [
+    ['Consultation', 'consultation', 50],
+    ['Follow-up consultation', 'consultation', 30],
+    ['Wound suturing', 'procedure', 120],
+    ['ECG', 'procedure', 60],
+    ['CBC', 'test', 25],
+    ['Rapid strep', 'test', 20],
+    ['Throat culture', 'test', 35],
+    ['Chest X-ray', 'test', 80],
+    ['CRP', 'test', 22],
+    ['Amoxicillin 500mg', 'medicine', 12],
+    ['Ibuprofen 400mg', 'medicine', 6],
+    ['Paracetamol 500mg', 'medicine', 4],
+  ];
+  for (const [name, category, price] of items) {
+    await query(
+      'INSERT INTO price_items (name, category, unit_price) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING',
+      [name, category, price]
+    );
+  }
+  console.log(`price list: ${items.length} item(s) added`);
+}
+
 async function seed() {
   await ensureAdmin();
   await ensureDoctorSchedules();
   await ensureDemoAppointments();
+  await ensurePriceList();
   await pool.end();
 }
 

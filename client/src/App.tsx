@@ -5,6 +5,8 @@ import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AppointmentsPage } from './pages/AppointmentsPage';
+import { BillingPage } from './pages/BillingPage';
+import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { PatientFormPage } from './pages/PatientFormPage';
 import { PatientDetailPage } from './pages/PatientDetailPage';
@@ -45,6 +47,8 @@ export default function App() {
       >
         <Route path="/" element={<DashboardPage />} />
         <Route path="/appointments" element={<AppointmentsPage />} />
+        <Route path="/billing" element={<BillingPage />} />
+        <Route path="/billing/:id" element={<InvoiceDetailPage />} />
         <Route path="/patients" element={<PatientsPage />} />
         <Route
           path="/patients/new"
