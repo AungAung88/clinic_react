@@ -8,6 +8,7 @@ import usersRoutes from './routes/users.js';
 import patientsRoutes from './routes/patients.js';
 import appointmentsRoutes from './routes/appointments.js';
 import schedulesRoutes from './routes/schedules.js';
+import visitsRoutes from './routes/visits.js';
 import { notFoundHandler, errorHandler } from './middleware/errors.js';
 
 export function createApp() {
@@ -22,6 +23,7 @@ export function createApp() {
   app.use('/api/patients', patientsRoutes);
   app.use('/api/appointments', appointmentsRoutes);
   app.use('/api/schedules', schedulesRoutes);
+  app.use('/api/visits', visitsRoutes);
   app.use('/api', notFoundHandler);
 
   // Serve the built SPA when available (production); in dev the Vite

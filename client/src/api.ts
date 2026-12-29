@@ -32,3 +32,24 @@ export async function api<T = unknown>(
   }
   return data as T;
 }
+
+// multipart/form-data uploads (test-result attachments) — no JSON content type
+export async function apiUpload<T = unknown>(
+  path: string,
+  formData: FormData
+): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    credentials: 'include',
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      (data as { error?: string }).error || 'Upload failed',
+      data
+    );
+  }
+  return data as T;
+}

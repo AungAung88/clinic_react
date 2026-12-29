@@ -93,3 +93,58 @@ export interface Conflict {
   type: string;
   message: string;
 }
+
+/* ---------- clinical records (M4) ---------- */
+
+export interface Prescription {
+  id: number;
+  visit_id: number;
+  drug: string;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  instructions: string | null;
+  created_at: string;
+}
+
+export interface TestOrder {
+  id: number;
+  visit_id: number;
+  test_name: string;
+  status: 'ordered' | 'resulted';
+  result_text: string | null;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  resulted_at: string | null;
+  created_at: string;
+}
+
+export interface Vitals {
+  temp_c?: number | string;
+  bp?: string;
+  pulse?: number | string;
+  resp_rate?: number | string;
+  spo2?: number | string;
+  weight_kg?: number | string;
+  [key: string]: number | string | undefined;
+}
+
+export interface Visit {
+  id: number;
+  patient_id: number;
+  doctor_id: number;
+  appointment_id: number | null;
+  visit_date: string;
+  chief_complaint: string | null;
+  symptoms: string | null;
+  diagnosis: string | null;
+  vitals: Vitals;
+  notes: string | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  patient_name: string;
+  doctor_name: string;
+  prescriptions?: Prescription[];
+  test_orders?: TestOrder[];
+}

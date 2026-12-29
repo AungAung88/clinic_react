@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { PatientForm } from '../components/PatientForm';
+import { VisitSection } from '../components/VisitSection';
 import type { FlagType, Patient, PatientFlag } from '../types';
 import {
   ageFromDob,
@@ -268,11 +269,8 @@ export function PatientDetailPage() {
         )}
       </div>
 
-      {/* Visit timeline placeholder (FR-1.3) — filled in M4 */}
-      <div className="card">
-        <h2 className="section-title">Visit history</h2>
-        <div className="table-loading">No visits yet — visit records arrive in M4.</div>
-      </div>
+      {/* Visit timeline (FR-1.3 / FR-3.x) */}
+      <VisitSection patientId={patient.id} />
     </>
   );
 }

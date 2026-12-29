@@ -20,6 +20,9 @@ export function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'Invalid JSON body' });
   }
+  if (err.name === 'MulterError') {
+    return res.status(400).json({ error: err.message });
+  }
   if (err.code === '23505') {
     return res.status(409).json({ error: 'A record with that value already exists' });
   }

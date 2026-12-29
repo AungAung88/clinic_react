@@ -922,6 +922,230 @@ h3 {
   }
 }
 
+/* ---------- Visit timeline / clinical records (M4) ---------- */
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+.sub-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 1rem 0 0.4rem;
+}
+
+.timeline {
+  position: relative;
+  padding-left: 0.25rem;
+}
+
+.tl-item {
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.tl-item::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--border);
+}
+
+.tl-item:last-child::before {
+  display: none;
+}
+
+.tl-dot {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-top: 5px;
+}
+
+.tl-dot-visit {
+  background: var(--primary);
+}
+
+.tl-dot-appt {
+  background: #94a3b8;
+}
+
+.tl-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.tl-date {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 0.5rem;
+}
+
+.tl-title {
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+
+.tl-appt .tl-body {
+  font-size: 0.88rem;
+}
+
+.tl-appt .badge {
+  vertical-align: middle;
+}
+
+.tl-toggle {
+  font: inherit;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.tl-toggle:hover .tl-title {
+  color: var(--primary);
+}
+
+.tl-chevron {
+  float: right;
+  color: var(--muted);
+}
+
+.tl-detail {
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.tl-detail .detail-grid {
+  margin-bottom: 0.5rem;
+}
+
+.rx-list,
+.test-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rx-list li {
+  font-size: 0.9rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.rx-list li:last-child {
+  border-bottom: none;
+}
+
+.rx-list .flag-remove {
+  float: right;
+}
+
+.test-list li {
+  padding: 0.5rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.test-list li:last-child {
+  border-bottom: none;
+}
+
+.test-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.test-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.test-result {
+  font-size: 0.88rem;
+  margin: 0.35rem 0;
+  white-space: pre-wrap;
+}
+
+.test-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: flex-start;
+  margin: 0.5rem 0;
+}
+
+.inline-form input,
+.inline-form textarea {
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.inline-form textarea {
+  flex-basis: 100%;
+}
+
+.result-form {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.visit-form .field {
+  margin-bottom: 0.6rem;
+}
+
+.vitals-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 700px) {
+  .vitals-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- Misc ---------- */
 
 .spinner {
