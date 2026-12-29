@@ -29,3 +29,59 @@ export const formatDate = (iso: string | null | undefined): string => {
 };
 
 export const display = (v: string | null | undefined): string => v || '—';
+
+/* ---------- date & time helpers (clinic wall-clock values) ---------- */
+
+export const toISODate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+
+export const todayISO = (): string => toISODate(new Date());
+
+export const parseISODate = (iso: string): Date => new Date(`${iso}T00:00:00`);
+
+export const addDays = (iso: string, n: number): string => {
+  const d = parseISODate(iso);
+  d.setDate(d.getDate() + n);
+  return toISODate(d);
+};
+
+// Monday-based start of week
+export const startOfWeek = (iso: string): string => {
+  const d = parseISODate(iso);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toISODate(d);
+};
+
+export const weekdayOf = (iso: string): number => parseISODate(iso).getDay();
+
+export const formatDayTitle = (iso: string): string =>
+  parseISODate(iso).toLocaleDateString(undefined, {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+
+export const formatShortDay = (iso: string): string =>
+  parseISODate(iso).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+
+export const fmtTime = (hhmm: string): string => {
+  const [h, m] = hhmm.split(':').map(Number);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+};
+
+export const minutesOf = (hhmm: string): number => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+};
+
+export const hhmmOf = (minutes: number): string =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

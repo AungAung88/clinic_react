@@ -19,6 +19,7 @@ export function Layout() {
             Dashboard
           </NavLink>
           <NavLink to="/patients">Patients</NavLink>
+          <NavLink to="/appointments">Appointments</NavLink>
           {user?.role === 'admin' && <NavLink to="/users">Users</NavLink>}
         </nav>
         <div className="topbar-user">

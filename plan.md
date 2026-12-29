@@ -139,7 +139,7 @@ clinic/
 
 1. ✅ **M1 — Foundation:** project setup, auth, RBAC, user management.
 2. ✅ **M2 — Patients:** registration, search, profiles, flags.
-3. ⬜ **M3 — Appointments:** calendar, scheduling, status workflow.
+3. ✅ **M3 — Appointments:** calendar, scheduling, status workflow.
 4. ⬜ **M4 — Clinical records:** visit notes, prescriptions, test orders.
 5. ⬜ **M5 — Billing:** invoices, payments, PDF output.
 6. ⬜ **M6 — Dashboard, reports, audit log UI.**

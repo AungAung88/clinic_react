@@ -40,3 +40,56 @@ export interface Patient {
   updated_at: string;
   flags: PatientFlag[];
 }
+
+export type AppointmentStatus =
+  | 'scheduled'
+  | 'checked_in'
+  | 'in_consultation'
+  | 'completed'
+  | 'cancelled'
+  | 'no_show';
+
+export interface Appointment {
+  id: number;
+  patient_id: number;
+  doctor_id: number;
+  appointment_date: string;
+  start_time: string;
+  end_time: string;
+  reason: string | null;
+  status: AppointmentStatus;
+  is_walk_in: boolean;
+  version: number;
+  patient_name: string;
+  doctor_name: string;
+}
+
+export interface DoctorSchedule {
+  id: number;
+  user_id: number;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  slot_minutes: number;
+  doctor_name: string;
+}
+
+export interface ScheduleBlock {
+  id: number;
+  user_id: number;
+  block_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  reason: string | null;
+  doctor_name: string;
+}
+
+export interface Doctor {
+  id: number;
+  full_name: string;
+}
+
+export interface Conflict {
+  type: string;
+  message: string;
+}
