@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { config } from './config.js';
 import authRoutes from './routes/auth.js';
 import usersRoutes from './routes/users.js';
+import patientsRoutes from './routes/patients.js';
 import { notFoundHandler, errorHandler } from './middleware/errors.js';
 
 export function createApp() {
@@ -16,6 +17,7 @@ export function createApp() {
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', authRoutes);
   app.use('/api/users', usersRoutes);
+  app.use('/api/patients', patientsRoutes);
   app.use('/api', notFoundHandler);
 
   // Serve the built SPA when available (production); in dev the Vite

@@ -63,8 +63,8 @@ clinic/
 ├── docker-compose.yml   # PostgreSQL 16
 ├── client/              # React SPA
 │   └── src/
-│       ├── pages/       # Login, Dashboard, Users
-│       ├── components/  # Layout (topbar/nav)
+│       ├── pages/       # Login, Dashboard, Patients, Users
+│       ├── components/  # Layout, patient form
 │       ├── auth.tsx     # session context
 │       └── api.ts       # fetch wrapper (cookie auth, errors)
 └── server/              # Express API
@@ -87,7 +87,7 @@ clinic/
 ## Milestones
 
 1. ✅ **M1 — Foundation:** scaffold, auth, RBAC, user management
-2. ⬜ **M2 — Patients:** registration, search, profiles, flags
+2. ✅ **M2 — Patients:** registration, search, profiles, flags
 3. ⬜ **M3 — Appointments:** calendar, scheduling, status workflow
 4. ⬜ **M4 — Clinical records:** visit notes, prescriptions, test orders
 5. ⬜ **M5 — Billing:** invoices, payments, PDF output

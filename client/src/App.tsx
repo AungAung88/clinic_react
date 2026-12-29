@@ -4,6 +4,9 @@ import { useAuth } from './auth';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { PatientsPage } from './pages/PatientsPage';
+import { PatientFormPage } from './pages/PatientFormPage';
+import { PatientDetailPage } from './pages/PatientDetailPage';
 import { UsersPage } from './pages/UsersPage';
 import type { Role } from './types';
 
@@ -22,9 +25,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+function RequireRole({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const { user } = useAuth();
-  if (user?.role !== role) return <Navigate to="/" replace />;
+  if (!user || !roles.includes(user.role)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -40,10 +43,20 @@ export default function App() {
         }
       >
         <Route path="/" element={<DashboardPage />} />
+        <Route path="/patients" element={<PatientsPage />} />
+        <Route
+          path="/patients/new"
+          element={
+            <RequireRole roles={['admin', 'receptionist']}>
+              <PatientFormPage />
+            </RequireRole>
+          }
+        />
+        <Route path="/patients/:id" element={<PatientDetailPage />} />
         <Route
           path="/users"
           element={
-            <RequireRole role="admin">
+            <RequireRole roles={['admin']}>
               <UsersPage />
             </RequireRole>
           }
