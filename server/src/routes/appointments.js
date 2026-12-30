@@ -354,10 +354,10 @@ router.patch('/:id', canBook, async (req, res, next) => {
           b.version,
         ]
       );
-      return { rows };
+      return { rows, conflicts };
     });
-    if (result.conflicts) return res.status(409).json({ error: 'Scheduling conflict', conflicts: result.conflicts });
-    const { rows } = result;
+    if (result.conflicts?.length) return res.status(409).json({ error: 'Scheduling conflict', conflicts: result.conflicts });
+    const { rows, conflicts } = result;
     if (rows.length === 0) {
       return res.status(409).json({
         error: 'This record was changed by someone else. Refresh and try again.',

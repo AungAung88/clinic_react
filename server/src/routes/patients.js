@@ -111,14 +111,14 @@ router.get('/', async (req, res, next) => {
     const params = [];
     let where = 'p.is_deleted = FALSE';
     if (q) {
-      params.push(`%${q}%`);
+      params.push(`%${q.toLowerCase()}%`);
       const p = `$${params.length}`;
       where += ` AND (
         lower(p.first_name || ' ' || p.last_name) LIKE ${p}
         OR lower(p.last_name || ' ' || p.first_name) LIKE ${p}
         OR p.phone LIKE ${p}
-        OR p.national_id LIKE ${p}
-        OR p.insurance_number LIKE ${p}
+        OR lower(p.national_id) LIKE ${p}
+        OR lower(p.insurance_number) LIKE ${p}
         OR lower(p.book_number) LIKE ${p}
       )`;
     }
