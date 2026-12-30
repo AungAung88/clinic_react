@@ -142,7 +142,7 @@ clinic/
 3. ✅ **M3 — Appointments:** calendar, scheduling, status workflow.
 4. ✅ **M4 — Clinical records:** visit notes, prescriptions, test orders.
 5. ✅ **M5 — Billing:** invoices, payments, PDF output.
-6. ⬜ **M6 — Dashboard, reports, audit log UI.**
+6. ✅ **M6 — Dashboard, reports, audit log UI.**
 
 **Decisions made:** multi-user from day one (three roles, session auth,
 optimistic concurrency with conflict detection, audit logging).

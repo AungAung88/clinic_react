@@ -18,6 +18,12 @@ const CATEGORIES = ['consultation', 'procedure', 'test', 'medicine', 'other'];
 const METHODS = ['cash', 'card', 'insurance'];
 const str = (v) => (v == null ? '' : String(v).trim());
 const money = (n) => Number(n).toFixed(2);
+const localToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+    d.getDate()
+  ).padStart(2, '0')}`;
+};
 
 /* ---------------- price list (FR-4.2) ---------------- */
 
@@ -458,6 +464,11 @@ router.post('/invoices/:id/payments', canBill, async (req, res, next) => {
     const method = str(b.method);
     if (!Number.isFinite(amount) || amount <= 0) throw badRequest('amount must be greater than 0');
     if (!METHODS.includes(method)) throw badRequest(`method must be one of: ${METHODS.join(', ')}`);
+    if (b.paid_at !== undefined && b.paid_at !== null && b.paid_at !== '') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(str(b.paid_at))) {
+        throw badRequest('paid_at must be YYYY-MM-DD');
+      }
+    }
 
     const invoice = await getInvoice(id);
     if (!invoice) throw notFound('Invoice not found');
@@ -474,9 +485,18 @@ router.post('/invoices/:id/payments', canBill, async (req, res, next) => {
     try {
       await client.query('BEGIN');
       await client.query(
-        `INSERT INTO payments (invoice_id, amount, method, reference, created_by)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [id, amount, method, str(b.reference) || null, req.user.id]
+        `INSERT INTO payments (invoice_id, amount, method, reference, paid_at, created_by)
+         VALUES ($1, $2, $3, $4, $5::date, $6)`,
+        [
+          id,
+          amount,
+          method,
+          str(b.reference) || null,
+          // clinic wall-clock date (DB's CURRENT_DATE is UTC and can drift
+          // a day behind the clinic's local date)
+          str(b.paid_at) || localToday(),
+          req.user.id,
+        ]
       );
       const newPaid = Math.round((Number(invoice.paid_amount) + amount) * 100) / 100;
       const newStatus = newPaid >= invoice.total ? 'paid' : 'partial';

@@ -188,6 +188,84 @@ export interface Payment {
   created_at: string;
 }
 
+/* ---------- dashboard / reports / audit / settings (M6) ---------- */
+
+export interface TodayAppointment {
+  id: number;
+  patient_id: number;
+  start_time: string;
+  status: string;
+  reason: string | null;
+  is_walk_in: boolean;
+  patient_name: string;
+  doctor_name: string;
+}
+
+export interface DashboardSummary {
+  today: string;
+  appointments_today: number;
+  appointments_by_status: Record<string, number>;
+  in_clinic: number;
+  revenue_today: string;
+  pending_followups: number;
+  visits_today: number;
+  todays_appointments: TodayAppointment[];
+}
+
+export interface ReportColumn {
+  key: string;
+  label: string;
+}
+
+export interface Report {
+  title: string;
+  columns: ReportColumn[];
+  rows: Record<string, string | number>[];
+  total_row?: Record<string, string | number>;
+  extra?: {
+    total?: string | number;
+    payments_count?: number;
+    by_day?: { day: string; total: string }[];
+  };
+}
+
+export type ReportType =
+  | 'appointments_by_status'
+  | 'revenue'
+  | 'patient_visits'
+  | 'doctor_workload';
+
+export interface ReportSummary {
+  from: string;
+  to: string;
+  reports: Record<ReportType, Report>;
+}
+
+export interface AuditEntry {
+  id: number;
+  action: string;
+  entity: string | null;
+  entity_id: string | null;
+  details: Record<string, unknown> | null;
+  created_at: string;
+  user_name: string | null;
+  user_email: string | null;
+}
+
+export interface AuditFilters {
+  actions: string[];
+  users: { id: number; full_name: string; email: string }[];
+}
+
+export interface ClinicSettings {
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  working_hours: string | null;
+  updated_at: string;
+}
+
 export interface Invoice {
   id: number;
   invoice_number: string | null;

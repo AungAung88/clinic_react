@@ -63,13 +63,13 @@ clinic/
 ├── docker-compose.yml   # PostgreSQL 16
 ├── client/              # React SPA
 │   └── src/
-│       ├── pages/       # Login, Dashboard, Appointments, Billing, Patients, Users
+│       ├── pages/       # Login, Dashboard, Appointments, Billing, Patients, Users, Reports, Audit, Settings
 │       ├── components/  # Layout, patient/appointment/invoice forms, visit timeline
 │       ├── auth.tsx     # session context
 │       └── api.ts       # fetch wrapper (cookie auth, errors)
 └── server/              # Express API
     └── src/
-        ├── routes/      # auth, users, patients, appointments, schedules, visits, billing
+        ├── routes/      # auth, users, patients, appointments, schedules, visits, billing, reports, admin
         ├── middleware/  # requireAuth, requireRole, errors
         ├── db/          # pool, migrations, seed
         └── util/        # audit log
@@ -79,8 +79,8 @@ clinic/
 
 - **Optimistic concurrency:** update payloads include the record's `version`;
   a stale version returns `409` and the UI reloads the latest data.
-- **Audit trail:** logins, failed logins, user changes, and password resets
-  are written to `audit_log`.
+- **Audit trail:** logins, failed logins, record creation/edits, deletions,
+  and payments are written to `audit_log` (viewable at `/audit`, admin only).
 - **Errors:** API responses are JSON `{ "error": "message" }` with an
   appropriate HTTP status.
 
@@ -91,4 +91,4 @@ clinic/
 3. ✅ **M3 — Appointments:** calendar, scheduling, status workflow
 4. ✅ **M4 — Clinical records:** visit notes, prescriptions, test orders
 5. ✅ **M5 — Billing:** invoices, payments, PDF output
-6. ⬜ **M6 — Dashboard, reports, audit log UI**
+6. ✅ **M6 — Dashboard, reports, audit log UI**
