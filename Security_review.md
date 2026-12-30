@@ -1,43 +1,54 @@
-# Security audit — Clinic project
+# Security review — Clinic project
 
-**Overall risk: High.** Security hardening is needed before handling real patient data.
+## Status
 
-## Findings
+The security fixes below are implemented. The API integration suite passed
+198 checks across M2–M7 against an isolated PostgreSQL container. The client
+production build, server syntax checks, HTTP security smoke checks and production
+Compose configuration validation also passed.
 
-| Severity | Finding | Location |
+This is a code review and targeted verification. It does not establish that a
+production deployment is secure or that all vulnerabilities have been found.
+
+## Findings and fixes
+
+| Original severity | Finding | Current state |
 |---|---|---|
-| High | Default administrator and staff credentials allow account takeover if seed data reaches a deployed environment. | `server/src/db/seed.js:5–26` |
-| High | Password resets and logout do not invalidate existing JWTs. A stolen token remains usable for up to 8 hours while the account is active. | `server/src/middleware/auth.js:15`, `server/src/routes/auth.js:27,87`, `server/src/routes/users.js:130` |
-| High | All authenticated roles can read clinical records and test attachments. Receptionists can access sensitive medical information, and doctors can read other doctors’ records. Confirm whether this matches the intended access policy. | `server/src/routes/visits.js:100–138,460` |
-| High | Doctors can create visits under another doctor’s identity by supplying an arbitrary `doctor_id`. | `server/src/routes/visits.js:152–165` |
-| High | Payment processing has a race condition. Concurrent requests can record multiple payments while overwriting the invoice’s paid balance. A concurrent void can also conflict with payment recording. | `server/src/routes/billing.js:476–512,539–552` |
-| Medium | File uploads trust the client-supplied MIME type. Files are written before ownership and test existence checks, potentially leaving unauthorized or abandoned files on disk. | `server/src/routes/visits.js:36–51,408–431` |
-| Medium | Login protection lacks request throttling and uses a non-atomic failed-attempt counter, allowing concurrent attempts to bypass account lockout limits. | `server/src/routes/auth.js:38–68` |
-| Medium | PostgreSQL uses a published development password and exposes its port on all host interfaces by default. | `docker-compose.yml:7–11` |
-| Medium | Audit logging is best-effort and failures do not prevent sensitive changes. Clinical record reads are not logged. | `server/src/util/audit.js:3–10`, `server/src/routes/visits.js:100–138` |
-| Medium | CSV exports do not neutralize spreadsheet formulas. A malicious doctor name could become a formula when an administrator opens a report. | `server/src/routes/reports.js:292–296` |
-| Medium | Secure cookies are disabled by default, and the application lacks explicit security headers and CSRF protection. SameSite=Lax provides some CSRF mitigation. | `server/src/config.js:14`, `server/src/app.js:17–24` |
+| High | Default credentials in seed data | Demo accounts require explicit DEMO_SEED=true. Normal seeding requires an admin password of at least 12 characters and does not log it. Existing demo accounts still require rotation. |
+| High | JWTs remained usable after logout or password reset | Tokens now reference database sessions. Logout removes the session. Password, role and account status changes revoke sessions. The idle timeout defaults to 30 minutes, with an eight hour maximum. |
+| High | Clinical and billing reads were open to all roles | Doctors see their assigned appointments and linked patients and can read their own visits. Clinical records and attachments are restricted to doctors and administrators. Billing is restricted to administrators and receptionists. Doctor dashboard data is scoped. The clinic should confirm the clinical read policy. |
+| High | Doctors could create visits under another doctor's identity | Visit creation checks the doctor identity and validates any linked appointment. |
+| High | Concurrent payments could overwrite balances | Payment processing locks the invoice row and checks its current status and balance inside the transaction. Booking also uses a transaction and a lock per doctor and date. Staff can explicitly override scheduling conflicts. |
+| Medium | Uploads trusted MIME types and were stored before authorization | The route checks access and the test order before storage, checks basic file signatures, uses random names and cleans up failed writes. Signature checks do not detect malware. |
+| Medium | Login throttling and lockout were weak | Login requests are limited per IP in each process. Failed attempt counters are updated atomically. Multiple app instances need a shared limit at the proxy. |
+| Medium | PostgreSQL was exposed with a development password | Local Compose binds PostgreSQL to loopback. Production Compose keeps it on the private network and requires a password. |
+| Medium | Audit writes could fail silently and clinical reads were unlogged | Database triggers record mutations in the same transaction. Application events record the actor and omit free text. Clinical reads and attachment downloads are logged. Some actor events are written after the mutation. |
+| Medium | CSV exports could contain spreadsheet formulas | Export cells that begin with formula characters are escaped. |
+| Medium | Cookie, header and cross-site request protection was incomplete | Production configuration requires secure cookies and a database URL. Responses include security headers and unsafe requests with a disallowed Origin or cross-site fetch metadata are rejected. Requests without an Origin are accepted for API clients. |
 
-## Recommended fixes, in priority order
+## Remaining deployment actions
 
-1. Remove default credentials from deployed environments and rotate any accounts created with them.
-2. Implement revocable sessions and invalidate them on password reset, logout, and account security changes.
-3. Enforce clinical access permissions on every read and write. Restrict doctors to their own identity when creating visits.
-4. Lock invoice rows inside payment transactions and validate balances and status after acquiring the lock.
-5. Validate uploaded file contents, authorize before storage, generate random filenames, and clean up failed uploads.
-6. Add login throttling, atomic lockout counters, HTTPS-only cookies, CSRF defenses, and security headers.
-7. Make sensitive audit events durable and record access to patient clinical data.
-8. Sanitize CSV cells and restrict database network exposure.
+- Rotate credentials for any existing accounts created with demo passwords.
+  Seeding does not reset existing accounts.
+- Use a strong, unique JWT secret and database password. Follow
+  [deployment and recovery guidance](deploy/README.md) for TLS and backups.
+- Confirm the clinical access policy with the clinic. Review historical audit
+  entries for sensitive information and establish the required retention policy.
+- Monitor backups, copy them to encrypted off-host storage and perform restore
+  drills. The local backup volume alone does not protect against host loss.
+- Consider malware scanning for attachments and a dedicated database role
+  with limited privileges. Review proxy configuration and rate limits in the
+  actual deployment.
 
-## Existing controls
+## Verification and limits
 
-- SQL queries generally use parameterized values.
-- Passwords are hashed with bcrypt.
-- Authentication cookies are HttpOnly and use SameSite=Lax.
-- Role checks are enforced server-side for many write operations.
-- Disabled accounts and role changes are checked against the database on each authenticated request.
-- Upload size is capped at 10 MB.
-
-## Audit limitations
-
-This was primarily a source-code review. `npm audit` could not resolve the npm registry, so dependency vulnerabilities remain unverified. The integration suite was not run because it drops and recreates a database. Findings are based on code inspection and have not been verified through live exploitation.
+- The integration suite covered role restrictions, session revocation,
+  concurrent booking and payment, patient book number search and existing
+  workflows. It ran against a disposable database.
+- HTTP smoke checks covered health, authentication rejection, security headers
+  and rejection of a cross-site request.
+- Dependency vulnerability status remains unverified. The earlier npm audit
+  attempt could not resolve the npm registry.
+- The production stack and restore procedure have not been exercised end to
+  end. Accessibility, performance, availability and audit retention targets
+  require separate verification.

@@ -130,7 +130,8 @@ clinic/
 │   │   ├── db/           # schema, migrations, seed
 │   │   └── app.js
 │   └── package.json
-└── docker-compose.yml    # postgres + app services
+├── docker-compose.yml   # local PostgreSQL
+└── compose.prod.yml     # app, PostgreSQL, TLS proxy and backup service
 ```
 
 ---
@@ -146,6 +147,27 @@ clinic/
 
 **Decisions made:** multi-user from day one (three roles, session auth,
 optimistic concurrency with conflict detection, audit logging).
+
+### Implementation status after security fixes
+
+The M1–M6 checkmarks indicate implemented feature areas. The API integration
+suite covers M2–M7 and passed 198 checks in an isolated PostgreSQL environment.
+The client production build also passed.
+
+| Area | Current state |
+|---|---|
+| Access and sessions | Doctors see assigned appointments and patients linked through appointments or visits. Doctors can read and edit their own visits. Clinical records and attachments are restricted to doctors and administrators. Sessions expire after 30 minutes of inactivity by default and have an eight hour maximum. |
+| Patient management | Father’s name and book number are supported, and book numbers are searchable. Duplicate detection also uses name, date of birth and phone. Soft deletion is available. A full deletion endpoint is not implemented. |
+| Scheduling | Administrators can configure hours, slot lengths and blocks in Settings. Booking uses the configured slot length and serializes competing requests. Authorized staff can explicitly override conflicts. Reminder records are scheduled 24 hours before the appointment. Email and SMS delivery remain a stub. |
+| Clinical records | The patient timeline combines visits and appointments in the client. Expand a visit to see prescriptions and test results. Prescription slips open as PDFs. The plan’s read-only access for all other roles needs clinic review because receptionists cannot read clinical records. |
+| Billing and reports | Payments lock the invoice while checking the balance. Reports export CSV and PDF. Invoices can still be created without a completed visit, and pending follow-ups currently count future scheduled appointments. |
+| Security and audit | Login throttling, session revocation, upload checks, security headers and origin checks are in place. Database triggers record changes in the same transaction. Application audit events record the actor and omit free text. Clinical reads are logged. |
+| Deployment and recovery | The production Compose file includes the app, private database, Caddy TLS proxy and daily database and upload backups. Recovery guidance is in deploy/README.md. Off-host backup copies and restore drills remain operational tasks. |
+
+Performance, availability, browser compatibility, accessibility and the one-year
+audit retention requirement still need operational verification. Existing demo
+accounts require password rotation. See Security_review.md for security limits
+and deployment actions.
 
 ---
 
