@@ -20,6 +20,96 @@ async function ensureAdmin() {
   console.log(`created admin user: ${email} (password: ${password})`);
 }
 
+// Demo staff so a fresh database has someone to book with (FR-2.x, FR-6.1)
+async function ensureStaff() {
+  const staff = [
+    ['jane@clinic.local', 'Password123!', 'Dr. Jane Doe', 'doctor'],
+    ['doc2@clinic.local', 'Password123!', 'Dr. Sam Lee', 'doctor'],
+    ['rec@clinic.local', 'Password123!', 'Rita Reception', 'receptionist'],
+  ];
+  let created = 0;
+  for (const [addr, pw, name, role] of staff) {
+    const existing = await query('SELECT id FROM users WHERE email = $1', [addr]);
+    if (existing.rows.length > 0) continue;
+    const passwordHash = await bcrypt.hash(pw, 10);
+    await query(
+      `INSERT INTO users (email, password_hash, full_name, role)
+       VALUES ($1, $2, $3, $4)`,
+      [addr, passwordHash, name, role]
+    );
+    created++;
+  }
+  if (created > 0) console.log(`staff: ${created} user(s) added`);
+}
+
+// Demo patients so the calendar, timeline and billing screens have data
+async function ensureDemoPatients() {
+  const { rows: countRows } = await query('SELECT count(*)::int AS n FROM patients');
+  if (countRows[0].n > 0) return;
+
+  const patients = [
+    {
+      first_name: 'Maria',
+      last_name: 'Garcia',
+      date_of_birth: '1990-05-14',
+      gender: 'female',
+      phone: '555-0100',
+      email: 'maria@example.com',
+      address: '12 Oak St',
+      insurance_number: 'INS-5566',
+    },
+    {
+      first_name: 'John',
+      last_name: 'Smith',
+      date_of_birth: '1978-11-02',
+      gender: 'male',
+      phone: '555-0200',
+      email: 'john@example.com',
+      address: '48 Pine Ave',
+      insurance_number: 'INS-7788',
+    },
+    {
+      first_name: 'Lucia',
+      last_name: 'Nguyen',
+      date_of_birth: '1995-08-20',
+      gender: 'female',
+      phone: '555-0400',
+      email: 'lucia@example.com',
+      address: '7 River Rd',
+      insurance_number: 'INS-9911',
+    },
+  ];
+
+  let luciaId = null;
+  for (const p of patients) {
+    const res = await query(
+      `INSERT INTO patients (first_name, last_name, date_of_birth, gender, phone, email, address, insurance_number)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [
+        p.first_name,
+        p.last_name,
+        p.date_of_birth,
+        p.gender,
+        p.phone,
+        p.email,
+        p.address,
+        p.insurance_number,
+      ]
+    );
+    if (p.last_name === 'Nguyen') luciaId = res.rows[0].id;
+  }
+
+  // FR-1.4 flag on Lucia
+  if (luciaId) {
+    await query(
+      `INSERT INTO patient_flags (patient_id, flag_type, label)
+       VALUES ($1, 'allergy', 'Shellfish Allergy')`,
+      [luciaId]
+    );
+  }
+  console.log(`demo patients: ${patients.length} added`);
+}
+
 // Mon-Fri 09:00-17:00, 20-minute slots for every doctor who has none (FR-2.3)
 async function ensureDoctorSchedules() {
   const { rows: doctors } = await query(
@@ -120,6 +210,8 @@ async function ensurePriceList() {
 
 async function seed() {
   await ensureAdmin();
+  await ensureStaff();
+  await ensureDemoPatients();
   await ensureDoctorSchedules();
   await ensureDemoAppointments();
   await ensurePriceList();

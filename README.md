@@ -25,7 +25,7 @@ cd server
 npm install
 copy .env.example .env      # then set a real JWT_SECRET
 npm run migrate             # apply DB migrations
-npm run seed                # create the initial admin user
+npm run seed                # admin + demo staff, patients, schedules, price list
 npm run dev                 # http://localhost:3001
 
 # 3. Frontend — terminal 2
@@ -36,10 +36,17 @@ npm run dev                 # http://localhost:5173
 
 Open **http://localhost:5173** and sign in:
 
-| Field | Value |
-|---|---|
-| Email | `admin@clinic.local` |
-| Password | `Admin123!` |
+| Role | Email | Password |
+|---|---|---|
+| Administrator | `admin@clinic.local` | `Admin123!` |
+| Doctor | `jane@clinic.local` | `Password123!` |
+| Doctor | `doc2@clinic.local` | `Password123!` |
+| Receptionist | `rec@clinic.local` | `Password123!` |
+
+The seed also creates three demo patients (Maria Garcia, John Smith, Lucia
+Nguyen), Mon–Fri schedules for both doctors, a 12-item price list, and a few
+appointments on the next weekday, so the app has data on first run. It is
+idempotent — re-running it never duplicates anything.
 
 > The admin credentials come from `server/.env` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`)
 > and are only used the first time `npm run seed` runs. Change them before
@@ -51,9 +58,26 @@ Open **http://localhost:5173** and sign in:
 |---|---|---|
 | `server/` | `npm run dev` | Start API with auto-reload |
 | `server/` | `npm run migrate` | Apply pending DB migrations |
-| `server/` | `npm run seed` | Create initial admin user |
+| `server/` | `npm run seed` | Idempotent seed: admin, demo staff/patients, schedules, price list |
+| `server/` | `npm test` | Full API suite against a throwaway `clinic_test` database |
 | `client/` | `npm run dev` | Start Vite dev server (proxies `/api`) |
 | `client/` | `npm run build` | Type-check + production build |
+
+## Tests
+
+`npm test` (from `server/`) runs every milestone suite end to end:
+
+1. Drops and recreates a **separate** `clinic_test` database — your dev data
+   is never touched.
+2. Applies all migrations and runs the seed, so each run starts from the same
+   known state.
+3. Boots a second API instance on port `3011`.
+4. Runs `test/m2-patients.mjs` … `test/m6-dashboard.mjs` in order and prints a
+   pass/fail summary; a failing or crashing suite exits non-zero.
+
+Override with `TEST_DATABASE_NAME` / `TEST_PORT` if you need to. Suites talk to
+the API over HTTP only, so they exercise the same routes, RBAC and validation
+the UI uses.
 
 ## Project layout
 
@@ -68,6 +92,7 @@ clinic/
 │       ├── auth.tsx     # session context
 │       └── api.ts       # fetch wrapper (cookie auth, errors)
 └── server/              # Express API
+    ├── test/            # m2-m6 API suites + runner (npm test)
     └── src/
         ├── routes/      # auth, users, patients, appointments, schedules, visits, billing, reports, admin
         ├── middleware/  # requireAuth, requireRole, errors
