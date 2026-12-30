@@ -27,6 +27,6 @@ export function errorHandler(err, req, res, next) {
     return res.status(409).json({ error: 'A record with that value already exists' });
   }
   const status = err.status || 500;
-  if (status >= 500) console.error(err);
+  if (status >= 500) console.error('Request failed', { name: err.name, code: err.code || 'unknown' });
   res.status(status).json({ error: status >= 500 ? 'Internal server error' : err.message });
 }

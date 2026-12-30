@@ -48,31 +48,34 @@ const todayISO = () => {
 router.get('/dashboard', async (req, res, next) => {
   try {
     const today = todayISO();
+    const doctor = req.user.role === 'doctor' ? req.user.id : null;
 
     const [appts, payments, followups, visits] = await Promise.all([
       query(
         `SELECT status, count(*)::int AS count
            FROM appointments
-          WHERE appointment_date = $1::date
+          WHERE appointment_date = $1::date AND ($2::int IS NULL OR doctor_id = $2)
           GROUP BY status`,
-        [today]
+        [today, doctor]
       ),
       query(
         `SELECT COALESCE(sum(p.amount), 0) AS revenue
            FROM payments p
            JOIN invoices i ON i.id = p.invoice_id
-          WHERE p.paid_at = $1::date AND i.status <> 'void'`,
-        [today]
+          WHERE p.paid_at = $1::date AND i.status <> 'void' AND $2::int IS NULL`,
+        [today, doctor]
       ),
       query(
         `SELECT count(*)::int AS count
            FROM appointments
-          WHERE status = 'scheduled' AND appointment_date >= $1::date`,
-        [today]
+          WHERE status = 'scheduled' AND appointment_date >= $1::date
+            AND ($2::int IS NULL OR doctor_id = $2)`,
+        [today, doctor]
       ),
       query(
-        `SELECT count(*)::int AS count FROM visits WHERE visit_date = $1::date`,
-        [today]
+        `SELECT count(*)::int AS count FROM visits WHERE visit_date = $1::date
+          AND ($2::int IS NULL OR doctor_id = $2)`,
+        [today, doctor]
       ),
     ]);
 
@@ -91,9 +94,10 @@ router.get('/dashboard', async (req, res, next) => {
          JOIN patients p ON p.id = a.patient_id
          JOIN users u ON u.id = a.doctor_id
         WHERE a.appointment_date = $1::date
+          AND ($2::int IS NULL OR a.doctor_id = $2)
           AND a.status NOT IN ('cancelled', 'no_show')
         ORDER BY a.start_time`,
-      [today]
+      [today, doctor]
     );
 
     res.json({
@@ -291,8 +295,9 @@ router.get('/summary', canReport, async (req, res, next) => {
 
 function toCsv(report) {
   const esc = (v) => {
-    const s = String(v ?? '');
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = String(v ?? '');
+    if (/^[\s]*[=+@-]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [report.columns.map((c) => esc(c.label)).join(',')];
   for (const row of report.rows) {

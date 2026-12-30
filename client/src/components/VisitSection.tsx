@@ -46,7 +46,7 @@ export function VisitSection({ patientId }: Props) {
   const load = useCallback(async () => {
     try {
       const [v, a] = await Promise.all([
-        api<{ visits: Visit[] }>(`/api/visits?patient_id=${patientId}`),
+        canClinical ? api<{ visits: Visit[] }>(`/api/visits?patient_id=${patientId}`) : Promise.resolve({ visits: [] }),
         api<{ appointments: Appointment[] }>(
           `/api/appointments?from=2000-01-01&to=2100-01-01&patient_id=${patientId}`
         ),
@@ -57,7 +57,7 @@ export function VisitSection({ patientId }: Props) {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load visit history');
     }
-  }, [patientId]);
+  }, [patientId, canClinical]);
 
   useEffect(() => {
     load();
@@ -407,6 +407,11 @@ function VisitEntry({
 
                 {/* FR-3.2 prescriptions */}
                 <h3 className="sub-title">Prescriptions</h3>
+                {!!data.prescriptions?.length && (
+                  <a className="btn btn-small" href={`/api/visits/${visit.id}/prescription-slip`} target="_blank" rel="noreferrer">
+                    Open printable prescription
+                  </a>
+                )}
                 {data.prescriptions?.length ? (
                   <ul className="rx-list">
                     {data.prescriptions.map((rx) => (

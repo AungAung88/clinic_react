@@ -226,7 +226,7 @@ async function main() {
   r = await req('POST', `/api/billing/invoices/${recInv.id}/payments`, { amount: 1, method: 'cash' });
   check('doctor cannot record payment -> 403', r.status === 403, `got ${r.status}`);
   r = await req('GET', `/api/billing/invoices/${inv.id}`);
-  check('doctor can read invoice', r.status === 200, `got ${r.status}`);
+  check('doctor cannot read invoice', r.status === 403, `got ${r.status}`);
 }
 
 main().catch((e) => {

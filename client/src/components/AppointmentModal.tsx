@@ -33,7 +33,6 @@ interface FormState {
   is_walk_in: boolean;
 }
 
-const SLOT_OPTIONS = [10, 15, 20, 30, 40, 60];
 
 export function AppointmentModal({ appointment, prefill, onClose, onChanged }: Props) {
   const { user } = useAuth();
@@ -359,19 +358,7 @@ export function AppointmentModal({ appointment, prefill, onClose, onChanged }: P
                   required
                 />
               </label>
-              <label className="field">
-                <span>Length (min)</span>
-                <select
-                  value={form.slot_minutes}
-                  onChange={(e) => set('slot_minutes', Number(e.target.value))}
-                >
-                  {SLOT_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {m} min
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <p className="muted">Slot length follows the doctor's schedule.</p>
             </div>
 
             <label className="field">

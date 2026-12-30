@@ -3,29 +3,31 @@ import { query } from '../db/pool.js';
 import { config } from '../config.js';
 import { unauthorized, forbidden } from './errors.js';
 
-// Loads the user from the DB on every request so that deactivating an
-// account or changing a role takes effect immediately, not at token expiry.
 export async function requireAuth(req, res, next) {
   try {
     const token = req.cookies?.token;
     if (!token) throw unauthorized();
-
     let payload;
     try {
-      payload = jwt.verify(token, config.jwtSecret);
+      payload = jwt.verify(token, config.jwtSecret, { algorithms: ['HS256'] });
     } catch {
       throw unauthorized('Invalid or expired session');
     }
-
+    if (!payload.sid || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sid)) {
+      throw unauthorized('Invalid or expired session');
+    }
     const { rows } = await query(
-      'SELECT id, email, full_name, role, is_active, version FROM users WHERE id = $1',
-      [payload.sub]
+      `UPDATE auth_sessions s SET last_seen_at = now()
+         FROM users u
+        WHERE s.id = $1 AND s.user_id = $2 AND u.id = s.user_id AND u.is_active
+          AND s.expires_at > now()
+          AND s.last_seen_at > now() - ($3 * interval '1 minute')
+        RETURNING u.id, u.email, u.full_name, u.role, u.is_active, u.version`,
+      [payload.sid, payload.sub, config.idleMinutes]
     );
-    const user = rows[0];
-    if (!user) throw unauthorized();
-    if (!user.is_active) throw forbidden('Account disabled');
-
-    req.user = user;
+    if (!rows[0]) throw unauthorized('Invalid or expired session');
+    req.user = rows[0];
+    req.sessionId = payload.sid;
     next();
   } catch (err) {
     next(err);

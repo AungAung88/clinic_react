@@ -232,6 +232,8 @@ export function PatientDetailPage() {
             <dt>Gender</dt>
             <dd>{patient.gender}</dd>
           </div>
+          <div><dt>Father's name</dt><dd>{display(patient.father_name)}</dd></div>
+          <div><dt>Book number</dt><dd>{display(patient.book_number)}</dd></div>
           <div>
             <dt>Phone</dt>
             <dd>{display(patient.phone)}</dd>

@@ -33,6 +33,8 @@ export interface Patient {
   emergency_contact_phone: string | null;
   national_id: string | null;
   insurance_number: string | null;
+  father_name?: string | null;
+  book_number?: string | null;
   notes: string | null;
   is_deleted: boolean;
   version: number;

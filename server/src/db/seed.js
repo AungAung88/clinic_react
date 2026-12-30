@@ -2,7 +2,11 @@ import bcrypt from 'bcryptjs';
 import { query, pool } from './pool.js';
 
 const email = (process.env.ADMIN_EMAIL || 'admin@clinic.local').toLowerCase();
-const password = process.env.ADMIN_PASSWORD || 'Admin123!';
+const demo = process.env.DEMO_SEED === 'true';
+const password = process.env.ADMIN_PASSWORD || (demo ? 'Admin123!' : '');
+if (!password || (!demo && password.length < 12)) {
+  throw new Error('Set a strong ADMIN_PASSWORD (12+ characters), or explicitly enable DEMO_SEED for local development');
+}
 const fullName = process.env.ADMIN_NAME || 'Clinic Administrator';
 
 async function ensureAdmin() {
@@ -17,7 +21,7 @@ async function ensureAdmin() {
      VALUES ($1, $2, $3, 'admin')`,
     [email, passwordHash, fullName]
   );
-  console.log(`created admin user: ${email} (password: ${password})`);
+  console.log(`created admin user: ${email}`);
 }
 
 // Demo staff so a fresh database has someone to book with (FR-2.x, FR-6.1)
@@ -210,10 +214,12 @@ async function ensurePriceList() {
 
 async function seed() {
   await ensureAdmin();
-  await ensureStaff();
-  await ensureDemoPatients();
-  await ensureDoctorSchedules();
-  await ensureDemoAppointments();
+  if (demo) {
+    await ensureStaff();
+    await ensureDemoPatients();
+    await ensureDoctorSchedules();
+    await ensureDemoAppointments();
+  }
   await ensurePriceList();
   await pool.end();
 }

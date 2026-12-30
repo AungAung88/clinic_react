@@ -22,6 +22,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const expire = () => setUser(null);
+    window.addEventListener('clinic-session-expired', expire);
+    return () => window.removeEventListener('clinic-session-expired', expire);
+  }, []);
+
+  useEffect(() => {
     api<{ user: User }>('/api/auth/me')
       .then((d) => setUser(d.user))
       .catch(() => setUser(null))
@@ -37,8 +43,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
-    await api('/api/auth/logout', { method: 'POST' });
-    setUser(null);
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setUser(null);
+    }
   };
 
   return (

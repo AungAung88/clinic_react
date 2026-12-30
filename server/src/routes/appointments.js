@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { query } from '../db/pool.js';
+import { query, pool } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { badRequest, notFound } from '../middleware/errors.js';
 import { audit } from '../util/audit.js';
@@ -52,10 +52,35 @@ function parseSlot(date, start, slotMinutes) {
 }
 
 // FR-2.4: overlapping appointments, out-of-hours, holiday blocks
-async function findConflicts({ doctorId, date, start, end, excludeId = null }) {
+async function withBookingLock(doctorId, date, operation) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // All bookings for this doctor and day share a transaction-scoped lock.
+    await client.query('SELECT pg_advisory_xact_lock($1::int, ($2::date - DATE \'2000-01-01\')::int)', [doctorId, date]);
+    const result = await operation(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function configuredSlot(db, doctorId, date, fallback = 20) {
+  const { rows } = await db.query(
+    'SELECT slot_minutes FROM doctor_schedules WHERE user_id = $1 AND weekday = EXTRACT(DOW FROM $2::date)',
+    [doctorId, date]
+  );
+  return rows[0]?.slot_minutes ?? fallback;
+}
+
+async function findConflicts(db, { doctorId, date, start, end, excludeId = null }) {
   const conflicts = [];
 
-  const overlap = await query(
+  const overlap = await db.query(
     `SELECT a.id, to_char(a.start_time, 'HH24:MI') AS start_time,
             to_char(a.end_time, 'HH24:MI') AS end_time, a.status
        FROM appointments a
@@ -72,7 +97,7 @@ async function findConflicts({ doctorId, date, start, end, excludeId = null }) {
     });
   }
 
-  const schedule = await query(
+  const schedule = await db.query(
     `SELECT to_char(start_time, 'HH24:MI') AS start_time,
             to_char(end_time, 'HH24:MI') AS end_time
        FROM doctor_schedules
@@ -94,7 +119,7 @@ async function findConflicts({ doctorId, date, start, end, excludeId = null }) {
     }
   }
 
-  const block = await query(
+  const block = await db.query(
     `SELECT reason, to_char(start_time, 'HH24:MI') AS start_time,
             to_char(end_time, 'HH24:MI') AS end_time
        FROM schedule_blocks
@@ -144,6 +169,10 @@ router.get('/', async (req, res, next) => {
 
     const params = [from, to];
     let where = 'a.appointment_date BETWEEN $1::date AND $2::date';
+    if (req.user.role === 'doctor') {
+      params.push(req.user.id);
+      where += ` AND a.doctor_id = $${params.length}`;
+    }
     if (req.query.doctor_id) {
       params.push(Number(req.query.doctor_id));
       where += ` AND a.doctor_id = $${params.length}`;
@@ -177,7 +206,6 @@ router.post('/', canBook, async (req, res, next) => {
     const date = str(b.appointment_date);
     const start = str(b.start_time);
     const reason = str(b.reason);
-    const slotMinutes = Number(b.slot_minutes) || 20;
 
     if (!Number.isInteger(patientId)) throw badRequest('patient_id is required');
     if (!Number.isInteger(doctorId)) throw badRequest('doctor_id is required');
@@ -187,41 +215,47 @@ router.post('/', canBook, async (req, res, next) => {
     const doctor = await getDoctor(doctorId);
     if (!doctor) throw notFound('Active doctor not found');
 
-    const end = parseSlot(date, start, slotMinutes);
+    parseSlot(date, start, 20);
 
-    const conflicts = await findConflicts({ doctorId, date, start, end });
-    if (conflicts.length > 0 && !b.force) {
-      return res.status(409).json({ error: 'Scheduling conflict', conflicts });
-    }
+    const result = await withBookingLock(doctorId, date, async (client) => {
+      const slotMinutes = await configuredSlot(client, doctorId, date);
+      const end = parseSlot(date, start, slotMinutes);
+      const conflicts = await findConflicts(client, { doctorId, date, start, end });
+      if (conflicts.length > 0 && !b.force) {
+        return { conflicts };
+      }
 
-    const { rows } = await query(
-      `INSERT INTO appointments
-         (patient_id, doctor_id, appointment_date, start_time, end_time,
-          reason, is_walk_in, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id`,
-      [
-        patientId,
-        doctorId,
-        date,
-        start,
-        end,
-        reason || null,
-        Boolean(b.is_walk_in),
-        req.user.id,
-      ]
-    );
-    const id = rows[0].id;
+      const { rows } = await client.query(
+        `INSERT INTO appointments
+           (patient_id, doctor_id, appointment_date, start_time, end_time,
+            reason, is_walk_in, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING id`,
+        [
+          patientId,
+          doctorId,
+          date,
+          start,
+          end,
+          reason || null,
+          Boolean(b.is_walk_in),
+          req.user.id,
+        ]
+      );
+      return { id: rows[0].id, conflicts };
+    });
+    if (!result.id) return res.status(409).json({ error: 'Scheduling conflict', conflicts: result.conflicts });
+    const { id, conflicts } = result;
 
     // FR-2.7 reminder stub: real delivery (SMS/e-mail) arrives in a later phase
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'reminder_scheduled',
       entity: 'appointment',
       entityId: id,
       details: { remind_at: `${date} ${start}`, channel: 'stub' },
     });
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'appointment_created',
       entity: 'appointment',
@@ -270,6 +304,9 @@ router.patch('/:id', canBook, async (req, res, next) => {
     );
     if (existing.rows.length === 0) throw notFound('Appointment not found');
     const current = existing.rows[0];
+    if (['completed', 'cancelled', 'no_show'].includes(current.status)) {
+      throw badRequest('Cannot reschedule a terminal appointment');
+    }
 
     const date = b.appointment_date !== undefined ? str(b.appointment_date) : null;
     const start = b.start_time !== undefined ? str(b.start_time) : null;
@@ -284,45 +321,50 @@ router.patch('/:id', canBook, async (req, res, next) => {
       if (!doctor) throw badRequest('doctor_id must be an active doctor');
     }
 
-    const slotMinutes =
-      b.slot_minutes !== undefined ? Number(b.slot_minutes) : current.slot_minutes;
-    const newEnd = parseSlot(newDate, newStart, Math.round(slotMinutes));
+    parseSlot(newDate, newStart, 20);
 
-    const conflicts = await findConflicts({
-      doctorId: newDoctor,
-      date: newDate,
-      start: newStart,
-      end: newEnd,
-      excludeId: id,
+    const result = await withBookingLock(newDoctor, newDate, async (client) => {
+      const slotMinutes = await configuredSlot(client, newDoctor, newDate, current.slot_minutes);
+      const newEnd = parseSlot(newDate, newStart, slotMinutes);
+      const conflicts = await findConflicts(client, {
+        doctorId: newDoctor,
+        date: newDate,
+        start: newStart,
+        end: newEnd,
+        excludeId: id,
+      });
+      if (conflicts.length > 0 && !b.force) {
+        return { conflicts };
+      }
+
+      const { rows } = await client.query(
+        `UPDATE appointments
+            SET appointment_date = $1, start_time = $2, end_time = $3,
+                doctor_id = $4, reason = $5,
+                version = version + 1, updated_at = now()
+          WHERE id = $6 AND version = $7 AND status NOT IN ('completed', 'cancelled', 'no_show')
+          RETURNING id`,
+        [
+          newDate,
+          newStart,
+          newEnd,
+          newDoctor,
+          b.reason !== undefined ? str(b.reason) || null : current.reason,
+          id,
+          b.version,
+        ]
+      );
+      return { rows };
     });
-    if (conflicts.length > 0 && !b.force) {
-      return res.status(409).json({ error: 'Scheduling conflict', conflicts });
-    }
-
-    const { rows } = await query(
-      `UPDATE appointments
-          SET appointment_date = $1, start_time = $2, end_time = $3,
-              doctor_id = $4, reason = $5,
-              version = version + 1, updated_at = now()
-        WHERE id = $6 AND version = $7
-        RETURNING id`,
-      [
-        newDate,
-        newStart,
-        newEnd,
-        newDoctor,
-        b.reason !== undefined ? str(b.reason) || null : current.reason,
-        id,
-        b.version,
-      ]
-    );
+    if (result.conflicts) return res.status(409).json({ error: 'Scheduling conflict', conflicts: result.conflicts });
+    const { rows } = result;
     if (rows.length === 0) {
       return res.status(409).json({
         error: 'This record was changed by someone else. Refresh and try again.',
       });
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'appointment_rescheduled',
       entity: 'appointment',
@@ -390,7 +432,7 @@ router.post('/:id/status', canStatus, async (req, res, next) => {
       });
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'appointment_status',
       entity: 'appointment',

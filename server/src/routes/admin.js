@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { query } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { badRequest } from '../middleware/errors.js';
+import { audit } from '../util/audit.js';
 
 const router = Router();
 
@@ -113,6 +114,7 @@ router.put('/settings', canAdmin, async (req, res, next) => {
         str(b.working_hours) || null,
       ]
     );
+    await audit({ userId: req.user.id, action: 'settings_updated', entity: 'settings', entityId: 1 });
     res.json({ settings: rows[0] });
   } catch (err) {
     next(err);

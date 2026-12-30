@@ -21,13 +21,14 @@ const SUITES = [
   'm4-visits.mjs',
   'm5-billing.mjs',
   'm6-dashboard.mjs',
+  'm7-security.mjs',
 ];
 
 const DB_NAME = process.env.TEST_DATABASE_NAME || 'clinic_test';
 const PORT = Number(process.env.TEST_PORT || 3011);
 const BASE_URL = `http://localhost:${PORT}`;
 
-if (!/^[a-z_][a-z0-9_]*$/.test(DB_NAME)) {
+if (!/^[a-z_][a-z0-9_]*_test$/.test(DB_NAME)) {
   console.error(`Refusing unsafe database name: ${DB_NAME}`);
   process.exit(1);
 }
@@ -36,6 +37,9 @@ if (!/^[a-z_][a-z0-9_]*$/.test(DB_NAME)) {
 const devUrl =
   process.env.DATABASE_URL ||
   'postgres://clinic:clinic_dev_password@localhost:5432/clinic';
+if (new URL(devUrl).pathname === `/${DB_NAME}`) {
+  throw new Error('Test database must differ from the development database');
+}
 const adminUrl = new URL(devUrl);
 adminUrl.pathname = '/postgres';
 const testUrl = new URL(devUrl);
@@ -95,7 +99,7 @@ async function main() {
   if (res.code !== 0) throw new Error(`migrate exited ${res.code}`);
 
   log('seeding');
-  res = await run(node, ['src/db/seed.js'], { DATABASE_URL: testUrl.toString() });
+  res = await run(node, ['src/db/seed.js'], { DATABASE_URL: testUrl.toString(), DEMO_SEED: 'true', ADMIN_EMAIL: 'admin@clinic.local', ADMIN_PASSWORD: 'Admin123!' });
   process.stdout.write(res.out);
   if (res.code !== 0) throw new Error(`seed exited ${res.code}`);
 
@@ -106,6 +110,7 @@ async function main() {
       ...process.env,
       DATABASE_URL: testUrl.toString(),
       PORT: String(PORT),
+      NODE_ENV: 'test',
       CLIENT_DIST: path.join(serverDir, '..', 'client', 'dist'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

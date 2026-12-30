@@ -94,7 +94,9 @@ export function AppointmentsPage() {
     ? appointments.find((a) => a.id === modal.id) ?? null
     : null;
 
-  const visibleDoctors = doctorFilter
+  const visibleDoctors = user?.role === 'doctor'
+    ? doctors.filter((d) => d.id === user.id)
+    : doctorFilter
     ? doctors.filter((d) => d.id === doctorFilter)
     : doctors;
 

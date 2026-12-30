@@ -16,7 +16,39 @@ import { notFoundHandler, errorHandler } from './middleware/errors.js';
 
 export function createApp() {
   const app = express();
+  // Enable only when the app is reachable exclusively through the configured proxy.
+  if (process.env.TRUST_PROXY_HOPS) {
+    const hops = Number(process.env.TRUST_PROXY_HOPS);
+    if (!Number.isInteger(hops) || hops < 1 || hops > 5) throw new Error('Invalid TRUST_PROXY_HOPS');
+    app.set('trust proxy', hops);
+  }
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'same-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    });
+    if (config.cookieSecure) res.set('Strict-Transport-Security', 'max-age=31536000');
+    if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.get('origin');
+      let allowed = !origin;
+      if (origin) {
+        try {
+          const parsed = new URL(origin);
+          allowed = parsed.host === req.get('host') ||
+            (process.env.NODE_ENV !== 'production' && origin === 'http://localhost:5173');
+        } catch { allowed = false; }
+      }
+      if (!allowed || req.get('sec-fetch-site') === 'cross-site') {
+        return res.status(403).json({ error: 'Cross-site request rejected' });
+      }
+    }
+    next();
+  });
   app.use(express.json());
   app.use(cookieParser());
 

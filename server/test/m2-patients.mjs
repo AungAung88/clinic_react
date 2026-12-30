@@ -152,7 +152,7 @@ async function main() {
   r = await req('DELETE', `/api/patients/${pid}`);
   check('doctor cannot delete patient', r.status === 403, `got ${r.status}`);
   r = await req('GET', `/api/patients/${pid}`);
-  check('doctor can view patient', r.status === 200);
+  check('doctor cannot view unassigned patient', r.status === 404);
 
   // --- admin soft delete ---
   cookie = '';

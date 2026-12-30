@@ -50,8 +50,8 @@ export default function App() {
       >
         <Route path="/" element={<DashboardPage />} />
         <Route path="/appointments" element={<AppointmentsPage />} />
-        <Route path="/billing" element={<BillingPage />} />
-        <Route path="/billing/:id" element={<InvoiceDetailPage />} />
+        <Route path="/billing" element={<RequireRole roles={['admin', 'receptionist']}><BillingPage /></RequireRole>} />
+        <Route path="/billing/:id" element={<RequireRole roles={['admin', 'receptionist']}><InvoiceDetailPage /></RequireRole>} />
         <Route path="/patients" element={<PatientsPage />} />
         <Route
           path="/patients/new"

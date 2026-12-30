@@ -17,6 +17,8 @@ interface FormState {
   emergency_contact_phone: string;
   national_id: string;
   insurance_number: string;
+  father_name: string;
+  book_number: string;
   notes: string;
 }
 
@@ -32,6 +34,8 @@ const emptyForm: FormState = {
   emergency_contact_phone: '',
   national_id: '',
   insurance_number: '',
+  father_name: '',
+  book_number: '',
   notes: '',
 };
 
@@ -49,6 +53,8 @@ function toForm(p?: Patient): FormState {
     emergency_contact_phone: p.emergency_contact_phone ?? '',
     national_id: p.national_id ?? '',
     insurance_number: p.insurance_number ?? '',
+    father_name: p.father_name ?? '',
+    book_number: p.book_number ?? '',
     notes: p.notes ?? '',
   };
 }
@@ -156,6 +162,14 @@ export function PatientForm({ patient, onSaved, onCancel }: Props) {
             onChange={(e) => set('last_name')(e.target.value)}
             required
           />
+        </label>
+        <label className="field">
+          <span>Father's name</span>
+          <input value={form.father_name} onChange={(e) => set('father_name')(e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Book number</span>
+          <input value={form.book_number} onChange={(e) => set('book_number')(e.target.value)} />
         </label>
         <label className="field">
           <span>Date of birth *</span>

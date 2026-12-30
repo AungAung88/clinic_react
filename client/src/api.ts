@@ -23,6 +23,9 @@ export async function api<T = unknown>(
   });
 
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/api/auth/login') {
+    window.dispatchEvent(new Event('clinic-session-expired'));
+  }
   if (!res.ok) {
     throw new ApiError(
       res.status,
@@ -44,6 +47,7 @@ export async function apiUpload<T = unknown>(
     body: formData,
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401) window.dispatchEvent(new Event('clinic-session-expired'));
   if (!res.ok) {
     throw new ApiError(
       res.status,

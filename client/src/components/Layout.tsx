@@ -6,8 +6,7 @@ export function Layout() {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login');
+    try { await logout(); } finally { navigate('/login'); }
   };
 
   return (
@@ -20,7 +19,7 @@ export function Layout() {
           </NavLink>
           <NavLink to="/patients">Patients</NavLink>
           <NavLink to="/appointments">Appointments</NavLink>
-          <NavLink to="/billing">Billing</NavLink>
+          {user?.role !== 'doctor' && <NavLink to="/billing">Billing</NavLink>}
           {user?.role === 'admin' && <NavLink to="/users">Users</NavLink>}
           {user?.role === 'admin' && <NavLink to="/reports">Reports</NavLink>}
           {user?.role === 'admin' && <NavLink to="/audit">Audit log</NavLink>}

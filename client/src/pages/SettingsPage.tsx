@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import type { ClinicSettings } from '../types';
+import { DoctorScheduleSettings } from '../components/DoctorScheduleSettings';
 
 export function SettingsPage() {
   const [settings, setSettings] = useState<ClinicSettings | null>(null);
@@ -132,6 +133,7 @@ export function SettingsPage() {
           </div>
         </form>
       </div>
+      <DoctorScheduleSettings />
     </>
   );
 }

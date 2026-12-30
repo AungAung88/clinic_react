@@ -31,6 +31,7 @@ router.get('/doctors', async (req, res, next) => {
 // Working hours for all doctors + blocks in an optional date range (FR-2.3)
 router.get('/', async (req, res, next) => {
   try {
+    const doctor = req.user.role === 'doctor' ? req.user.id : null;
     const schedules = await query(
       `SELECT s.id, s.user_id, s.weekday,
               to_char(s.start_time, 'HH24:MI') AS start_time,
@@ -38,11 +39,12 @@ router.get('/', async (req, res, next) => {
               s.slot_minutes, u.full_name AS doctor_name
          FROM doctor_schedules s
          JOIN users u ON u.id = s.user_id
-        ORDER BY u.full_name, s.weekday`
+        WHERE ($1::int IS NULL OR s.user_id = $1)
+        ORDER BY u.full_name, s.weekday`, [doctor]
     );
 
-    const params = [];
-    let blockWhere = 'TRUE';
+    const params = [doctor];
+    let blockWhere = '($1::int IS NULL OR b.user_id = $1)';
     if (req.query.from && DATE_RE.test(str(req.query.from))) {
       params.push(str(req.query.from));
       blockWhere += ` AND b.block_date >= $${params.length}::date`;
@@ -110,7 +112,7 @@ router.put('/', adminOnly, async (req, res, next) => {
       [userId, weekday, start, end, slotMinutes]
     );
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'schedule_saved',
       entity: 'schedule',
@@ -133,7 +135,7 @@ router.delete('/:id', adminOnly, async (req, res, next) => {
       [id]
     );
     if (rows.length === 0) throw notFound('Schedule not found');
-    audit({ userId: req.user.id, action: 'schedule_deleted', entity: 'schedule', entityId: id });
+    await audit({ userId: req.user.id, action: 'schedule_deleted', entity: 'schedule', entityId: id });
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -175,7 +177,7 @@ router.post('/blocks', adminOnly, async (req, res, next) => {
       [userId, date, start, end, reason || null]
     );
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'schedule_block_added',
       entity: 'schedule_block',
@@ -197,7 +199,7 @@ router.delete('/blocks/:id', adminOnly, async (req, res, next) => {
       [id]
     );
     if (rows.length === 0) throw notFound('Block not found');
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'schedule_block_removed',
       entity: 'schedule_block',

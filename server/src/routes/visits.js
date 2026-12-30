@@ -1,18 +1,22 @@
 import { Router } from 'express';
 import path from 'node:path';
 import { mkdirSync, existsSync } from 'node:fs';
+import { writeFile, unlink } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import multer from 'multer';
+import PDFDocument from 'pdfkit';
 import { query, pool } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { badRequest, forbidden, notFound } from '../middleware/errors.js';
 import { audit } from '../util/audit.js';
+import { patientScope } from '../util/access.js';
 
 const router = Router();
 
 // Doctors and admins write clinical records; everyone authenticated may read.
 const canWrite = requireRole('admin', 'doctor');
 
-router.use(requireAuth);
+router.use(requireAuth, canWrite);
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const str = (v) => (v == null ? '' : String(v).trim());
@@ -34,19 +38,43 @@ const ALLOWED_TYPES = new Set([
 ]);
 
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: UPLOAD_DIR,
-    filename: (req, file, cb) => {
-      const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-      cb(null, `${Date.now()}-${safe}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (ALLOWED_TYPES.has(file.mimetype)) return cb(null, true);
     cb(badRequest('Unsupported file type (PDF, image, Word, text or CSV only)'));
   },
 });
+
+function validAttachment(file) {
+  const b = file.buffer;
+  const starts = (hex) => b.subarray(0, hex.length / 2).equals(Buffer.from(hex, 'hex'));
+  switch (file.mimetype) {
+    case 'application/pdf': return starts('255044462d');
+    case 'image/png': return starts('89504e470d0a1a0a');
+    case 'image/jpeg': return starts('ffd8ff');
+    case 'image/webp': return b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
+    case 'application/msword': return starts('d0cf11e0a1b11ae1');
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      return starts('504b0304') && b.includes(Buffer.from('word/'));
+    case 'text/plain':
+    case 'text/csv': return !b.includes(0) && Buffer.from(b.toString('utf8')).equals(b);
+    default: return false;
+  }
+}
+
+async function authorizeResult(req, res, next) {
+  try {
+    const visit = await getVisit(Number(req.params.id));
+    if (!visit) throw notFound('Visit not found');
+    if (!(await canModify(req.user, visit))) throw forbidden('Not your visit record');
+    const { rows } = await query('SELECT id, attachment_path FROM test_orders WHERE id = $1 AND visit_id = $2',
+      [Number(req.params.testId), visit.id]);
+    if (!rows.length) throw notFound('Test order not found');
+    req.previousAttachment = rows[0].attachment_path;
+    next();
+  } catch (err) { next(err); }
+}
 
 /* ---------------- helpers ---------------- */
 
@@ -105,6 +133,10 @@ router.get('/', async (req, res, next) => {
       params.push(Number(req.query.patient_id));
       where = `v.patient_id = $${params.length}`;
     }
+    if (req.user.role === 'doctor') {
+      params.push(req.user.id);
+      where += ` AND v.doctor_id = $${params.length}`;
+    }
     params.push(50);
     const { rows } = await query(
       `SELECT ${VISIT_COLUMNS}
@@ -116,6 +148,7 @@ router.get('/', async (req, res, next) => {
         LIMIT $${params.length}`,
       params
     );
+    await audit({ userId: req.user.id, action: 'visits_viewed', entity: 'visit' });
     res.json({ visits: rows });
   } catch (err) {
     next(err);
@@ -129,7 +162,9 @@ router.get('/:id', async (req, res, next) => {
     if (!Number.isInteger(id)) throw badRequest('Invalid visit id');
     const visit = await getVisit(id);
     if (!visit) throw notFound('Visit not found');
+    if (!(await canModify(req.user, visit))) throw forbidden('Not your visit record');
     const children = await loadChildren(id);
+    await audit({ userId: req.user.id, action: 'visit_viewed', entity: 'visit', entityId: id });
     res.json({ visit: { ...visit, ...children } });
   } catch (err) {
     next(err);
@@ -143,9 +178,11 @@ router.post('/', canWrite, async (req, res, next) => {
     const patientId = Number(b.patient_id);
     if (!Number.isInteger(patientId)) throw badRequest('patient_id is required');
 
+    const patientParams = [patientId];
+    const scope = patientScope(req.user, 'p', patientParams);
     const { rows: patients } = await query(
-      'SELECT id FROM patients WHERE id = $1 AND is_deleted = FALSE',
-      [patientId]
+      `SELECT p.id FROM patients p WHERE p.id = $1 AND NOT p.is_deleted AND ${scope}`,
+      patientParams
     );
     if (patients.length === 0) throw notFound('Patient not found');
 
@@ -155,6 +192,9 @@ router.post('/', canWrite, async (req, res, next) => {
         : req.user.role === 'doctor'
           ? req.user.id
           : null;
+    if (req.user.role === 'doctor' && doctorId !== req.user.id) {
+      throw forbidden('Cannot create a visit for another doctor');
+    }
     if (!Number.isInteger(doctorId)) {
       throw badRequest('doctor_id is required for admins');
     }
@@ -163,6 +203,13 @@ router.post('/', canWrite, async (req, res, next) => {
       [doctorId]
     );
     if (doctors.length === 0) throw badRequest('doctor_id must be an active doctor');
+    if (b.appointment_id) {
+      const linked = await query(
+        'SELECT id FROM appointments WHERE id = $1 AND patient_id = $2 AND doctor_id = $3',
+        [Number(b.appointment_id), patientId, doctorId]
+      );
+      if (!linked.rows.length) throw badRequest('Appointment does not match patient and doctor');
+    }
 
     const visitDate = str(b.visit_date);
     if (!DATE_RE.test(visitDate)) throw badRequest('visit_date must be YYYY-MM-DD');
@@ -228,7 +275,7 @@ router.post('/', canWrite, async (req, res, next) => {
       client.release();
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'visit_created',
       entity: 'visit',
@@ -294,7 +341,7 @@ router.patch('/:id', canWrite, async (req, res, next) => {
       });
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'visit_updated',
       entity: 'visit',
@@ -311,6 +358,37 @@ router.patch('/:id', canWrite, async (req, res, next) => {
 });
 
 /* ---------------- prescriptions (FR-3.2) ---------------- */
+
+router.get('/:id/prescription-slip', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw badRequest('Invalid visit id');
+    const visit = await getVisit(id);
+    if (!visit) throw notFound('Visit not found');
+    if (!(await canModify(req.user, visit))) throw forbidden('Not your visit record');
+    const [{ rows: prescriptions }, { rows: clinic }] = await Promise.all([
+      query('SELECT drug, dosage, frequency, duration, instructions FROM prescriptions WHERE visit_id = $1 ORDER BY id', [id]),
+      query('SELECT name FROM clinic_settings WHERE id = 1'),
+    ]);
+    if (!prescriptions.length) throw notFound('No prescriptions for this visit');
+    await audit({ userId: req.user.id, action: 'prescription_printed', entity: 'visit', entityId: id });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="prescription-${id}.pdf"`);
+    const doc = new PDFDocument({ margin: 55 });
+    doc.pipe(res);
+    doc.fontSize(18).text(clinic[0]?.name || 'Clinic');
+    doc.moveDown().fontSize(14).text('Prescription');
+    doc.moveDown(0.5).fontSize(11).text(`Patient: ${visit.patient_name}`);
+    doc.text(`Doctor: ${visit.doctor_name}`).text(`Date: ${visit.visit_date}`);
+    for (const rx of prescriptions) {
+      doc.moveDown().font('Helvetica-Bold').text(rx.drug);
+      doc.font('Helvetica').text(`Dosage: ${rx.dosage}`);
+      doc.text(`Frequency: ${rx.frequency}`).text(`Duration: ${rx.duration}`);
+      if (rx.instructions) doc.text(rx.instructions);
+    }
+    doc.end();
+  } catch (err) { next(err); }
+});
 
 router.post('/:id/prescriptions', canWrite, async (req, res, next) => {
   try {
@@ -336,7 +414,7 @@ router.post('/:id/prescriptions', canWrite, async (req, res, next) => {
         str(b.instructions) || null,
       ]
     );
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'prescription_added',
       entity: 'visit',
@@ -362,7 +440,7 @@ router.delete('/:id/prescriptions/:rxId', canWrite, async (req, res, next) => {
       [rxId, id]
     );
     if (rows.length === 0) throw notFound('Prescription not found');
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'prescription_removed',
       entity: 'visit',
@@ -391,7 +469,7 @@ router.post('/:id/tests', canWrite, async (req, res, next) => {
       'INSERT INTO test_orders (visit_id, test_name) VALUES ($1, $2) RETURNING *',
       [id, testName]
     );
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'test_ordered',
       entity: 'visit',
@@ -408,8 +486,10 @@ router.post('/:id/tests', canWrite, async (req, res, next) => {
 router.post(
   '/:id/tests/:testId/result',
   canWrite,
+  authorizeResult,
   upload.single('attachment'),
   async (req, res, next) => {
+    let savedPath;
     try {
       const id = Number(req.params.id);
       const testId = Number(req.params.testId);
@@ -427,11 +507,19 @@ router.post(
       if (!resultText && !req.file) {
         throw badRequest('Provide result_text and/or an attachment');
       }
+      if (req.file) {
+        if (!validAttachment(req.file)) throw badRequest('Attachment content does not match its type');
+        req.file.filename = randomUUID();
+        const destination = path.join(UPLOAD_DIR, req.file.filename);
+        await writeFile(destination, req.file.buffer, { flag: 'wx', mode: 0o600 });
+        savedPath = destination;
+      }
 
       const { rows } = await query(
         `UPDATE test_orders
             SET status = 'resulted', result_text = $1,
-                attachment_path = $2, attachment_name = $3,
+                attachment_path = COALESCE($2, attachment_path),
+                attachment_name = COALESCE($3, attachment_name),
                 resulted_at = now()
           WHERE id = $4
           RETURNING id, test_name, status, result_text, attachment_name, resulted_at`,
@@ -442,7 +530,11 @@ router.post(
           testId,
         ]
       );
-      audit({
+      savedPath = null;
+      if (req.file && req.previousAttachment) {
+        await unlink(path.join(UPLOAD_DIR, path.basename(req.previousAttachment))).catch(() => {});
+      }
+      await audit({
         userId: req.user.id,
         action: 'test_resulted',
         entity: 'visit',
@@ -451,6 +543,7 @@ router.post(
       });
       res.json({ test_order: rows[0] });
     } catch (err) {
+      if (savedPath) await unlink(savedPath).catch(() => {});
       next(err);
     }
   }
@@ -461,6 +554,9 @@ router.get('/:id/tests/:testId/attachment', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     const testId = Number(req.params.testId);
+    const visit = await getVisit(id);
+    if (!visit) throw notFound('Visit not found');
+    if (!(await canModify(req.user, visit))) throw forbidden('Not your visit record');
     const { rows } = await query(
       'SELECT attachment_path, attachment_name FROM test_orders WHERE id = $1 AND visit_id = $2',
       [testId, id]
@@ -470,6 +566,7 @@ router.get('/:id/tests/:testId/attachment', async (req, res, next) => {
     }
     const filePath = path.join(UPLOAD_DIR, path.basename(rows[0].attachment_path));
     if (!existsSync(filePath)) throw notFound('Attachment file missing');
+    await audit({ userId: req.user.id, action: 'attachment_downloaded', entity: 'visit', entityId: id });
     res.download(filePath, rows[0].attachment_name || 'attachment');
   } catch (err) {
     next(err);

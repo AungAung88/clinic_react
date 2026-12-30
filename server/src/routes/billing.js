@@ -12,7 +12,7 @@ const router = Router();
 const canBill = requireRole('admin', 'receptionist');
 const canAdmin = requireRole('admin');
 
-router.use(requireAuth);
+router.use(requireAuth, requireRole('admin', 'receptionist'));
 
 const CATEGORIES = ['consultation', 'procedure', 'test', 'medicine', 'other'];
 const METHODS = ['cash', 'card', 'insurance'];
@@ -59,7 +59,7 @@ router.post('/price-list', canAdmin, async (req, res, next) => {
        VALUES ($1, $2, $3) RETURNING ${PRICE_COLUMNS}`,
       [name, category, price]
     );
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'price_item_created',
       entity: 'price_item',
@@ -104,7 +104,7 @@ router.patch('/price-list/:id', canAdmin, async (req, res, next) => {
         error: 'This record was changed by someone else. Refresh and try again.',
       });
     }
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'price_item_updated',
       entity: 'price_item',
@@ -127,7 +127,7 @@ router.delete('/price-list/:id', canAdmin, async (req, res, next) => {
       [id]
     );
     if (rows.length === 0) throw notFound('Price item not found');
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'price_item_deactivated',
       entity: 'price_item',
@@ -343,7 +343,7 @@ router.post('/invoices', canBill, async (req, res, next) => {
       client.release();
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'invoice_created',
       entity: 'invoice',
@@ -440,7 +440,7 @@ router.patch('/invoices/:id', canBill, async (req, res, next) => {
         error: 'This record was changed by someone else. Refresh and try again.',
       });
     }
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'invoice_updated',
       entity: 'invoice',
@@ -470,20 +470,19 @@ router.post('/invoices/:id/payments', canBill, async (req, res, next) => {
       }
     }
 
-    const invoice = await getInvoice(id);
-    if (!invoice) throw notFound('Invoice not found');
-    if (invoice.status === 'void') throw badRequest('Cannot pay a void invoice');
-
-    const outstanding = Math.round((invoice.total - invoice.paid_amount) * 100) / 100;
-    if (amount > outstanding) {
-      throw badRequest(
-        `Payment exceeds outstanding balance (${money(outstanding)} remaining)`
-      );
-    }
-
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const { rows: locked } = await client.query(
+        'SELECT total, paid_amount, status FROM invoices WHERE id = $1 FOR UPDATE', [id]
+      );
+      const invoice = locked[0];
+      if (!invoice) throw notFound('Invoice not found');
+      if (invoice.status === 'void') throw badRequest('Cannot pay a void invoice');
+      const outstanding = Math.round((invoice.total - invoice.paid_amount) * 100) / 100;
+      if (amount > outstanding) {
+        throw badRequest(`Payment exceeds outstanding balance (${money(outstanding)} remaining)`);
+      }
       await client.query(
         `INSERT INTO payments (invoice_id, amount, method, reference, paid_at, created_by)
          VALUES ($1, $2, $3, $4, $5::date, $6)`,
@@ -517,7 +516,7 @@ router.post('/invoices/:id/payments', canBill, async (req, res, next) => {
       client.release();
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'payment_recorded',
       entity: 'invoice',
@@ -555,7 +554,7 @@ router.post('/invoices/:id/void', canAdmin, async (req, res, next) => {
         error: 'This record was changed by someone else. Refresh and try again.',
       });
     }
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'invoice_voided',
       entity: 'invoice',

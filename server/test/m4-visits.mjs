@@ -146,7 +146,7 @@ async function main() {
     r.data.test_order.status === 'resulted', `got ${r.status}`);
 
   // multipart result with attachment (Node FormData/Blob)
-  const blob = new Blob(['fake pdf bytes'], { type: 'application/pdf' });
+  const blob = new Blob(['%PDF-1.7 fake pdf bytes'], { type: 'application/pdf' });
   const form = new FormData();
   form.append('result_text', 'Hemoglobin low');
   form.append('attachment', blob, 'cbc-result.pdf');
@@ -172,7 +172,7 @@ async function main() {
   r = await req('POST', '/api/visits', { patient_id: lucia.id, visit_date: today });
   check('receptionist cannot create visit', r.status === 403, `got ${r.status}`);
   r = await req('GET', `/api/visits/${visit.id}`);
-  check('receptionist can read visit', r.status === 200, `got ${r.status}`);
+  check('receptionist cannot read clinical visit', r.status === 403, `got ${r.status}`);
 
   await login('jane@clinic.local', 'Password123!');
   r = await req('POST', '/api/visits', {
@@ -202,7 +202,7 @@ async function main() {
   // doc2 reads: no restriction on reads
   await login('doc2@clinic.local', 'Password123!');
   r = await req('GET', `/api/visits/${visit.id}`);
-  check('other doctor can read (read is open to staff)', r.status === 200, `got ${r.status}`);
+  check('other doctor cannot read visit', r.status === 403, `got ${r.status}`);
 }
 
 main().catch((e) => {

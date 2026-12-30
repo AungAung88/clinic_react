@@ -51,7 +51,7 @@ router.post('/', requireRole('admin'), async (req, res, next) => {
       [email, passwordHash, fullName, role]
     );
     const user = rows[0];
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'user_created',
       entity: 'user',
@@ -113,7 +113,7 @@ router.patch('/:id', requireRole('admin'), async (req, res, next) => {
       throw conflict('This record was changed by someone else. Refresh and try again.');
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'user_updated',
       entity: 'user',
@@ -147,7 +147,7 @@ router.post('/:id/reset-password', requireRole('admin'), async (req, res, next) 
     );
     if (rows.length === 0) throw notFound('User not found');
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'password_reset',
       entity: 'user',

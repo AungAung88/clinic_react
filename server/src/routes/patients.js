@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { query } from '../db/pool.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { badRequest, notFound } from '../middleware/errors.js';
+import { patientScope } from '../util/access.js';
 import { audit } from '../util/audit.js';
 
 const router = Router();
@@ -17,7 +18,7 @@ router.use(requireAuth);
 const PATIENT_COLUMNS = `
   id, first_name, last_name, date_of_birth::text AS date_of_birth, gender,
   phone, email, address, emergency_contact_name, emergency_contact_phone,
-  national_id, insurance_number, notes, is_deleted, version, created_at, updated_at
+  national_id, insurance_number, father_name, book_number, notes, is_deleted, version, created_at, updated_at
 `;
 
 const FLAGS_JSON = `
@@ -67,6 +68,8 @@ function validatePatientBody(b, { partial = false } = {}) {
     'emergency_contact_phone',
     'national_id',
     'insurance_number',
+    'father_name',
+    'book_number',
     'notes',
   ];
   for (const field of optionalText) {
@@ -81,7 +84,7 @@ function validatePatientBody(b, { partial = false } = {}) {
 
 // FR-1.5: warn about possible duplicates on (name + DOB), (name + phone)
 // or (phone + DOB). The client may override with force=true.
-async function findDuplicates({ first_name, last_name, date_of_birth, phone }) {
+async function findDuplicates({ first_name, last_name, date_of_birth, phone, father_name }) {
   const { rows } = await query(
     `SELECT id, first_name, last_name, date_of_birth::text AS date_of_birth, phone
        FROM patients
@@ -92,9 +95,11 @@ async function findDuplicates({ first_name, last_name, date_of_birth, phone }) {
           OR ($4 <> '' AND phone = $4
               AND lower(first_name) = lower($1) AND lower(last_name) = lower($2))
           OR ($4 <> '' AND phone = $4 AND date_of_birth = $3::date)
+          OR ($5 <> '' AND $4 <> '' AND lower(father_name) = lower($5)
+              AND lower(first_name) = lower($1) AND lower(last_name) = lower($2) AND phone = $4)
         )
       LIMIT 5`,
-    [first_name, last_name, date_of_birth, phone || '']
+    [first_name, last_name, date_of_birth, phone || '', father_name || '']
   );
   return rows;
 }
@@ -114,14 +119,16 @@ router.get('/', async (req, res, next) => {
         OR p.phone LIKE ${p}
         OR p.national_id LIKE ${p}
         OR p.insurance_number LIKE ${p}
+        OR lower(p.book_number) LIKE ${p}
       )`;
     }
+    where += ` AND ${patientScope(req.user, 'p', params)}`;
     params.push(100);
 
     const { rows } = await query(
       `SELECT p.id, p.first_name, p.last_name,
               p.date_of_birth::text AS date_of_birth, p.gender, p.phone,
-              p.national_id, p.insurance_number, p.version, p.created_at,
+              p.national_id, p.insurance_number, p.father_name, p.book_number, p.version, p.created_at,
               ${FLAGS_JSON}
          FROM patients p
          LEFT JOIN patient_flags f ON f.patient_id = p.id
@@ -131,6 +138,7 @@ router.get('/', async (req, res, next) => {
         LIMIT $${params.length}`,
       params
     );
+    await audit({ userId: req.user.id, action: 'patients_searched', entity: 'patient' });
     res.json({ patients: rows });
   } catch (err) {
     next(err);
@@ -143,15 +151,18 @@ router.get('/:id', async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) throw badRequest('Invalid patient id');
 
+    const params = [id];
+    const scope = patientScope(req.user, 'p', params);
     const { rows } = await query(
       `SELECT p.*, ${FLAGS_JSON}
          FROM patients p
          LEFT JOIN patient_flags f ON f.patient_id = p.id
-        WHERE p.id = $1 AND p.is_deleted = FALSE
+        WHERE p.id = $1 AND p.is_deleted = FALSE AND ${scope}
         GROUP BY p.id`,
-      [id]
+      params
     );
     if (rows.length === 0) throw notFound('Patient not found');
+    await audit({ userId: req.user.id, action: 'patient_viewed', entity: 'patient', entityId: id });
     res.json({ patient: rows[0] });
   } catch (err) {
     next(err);
@@ -175,8 +186,8 @@ router.post('/', canWrite, async (req, res, next) => {
       `INSERT INTO patients
          (first_name, last_name, date_of_birth, gender, phone, email, address,
           emergency_contact_name, emergency_contact_phone, national_id,
-          insurance_number, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+          insurance_number, notes, father_name, book_number)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        RETURNING ${PATIENT_COLUMNS}`,
       [
         body.first_name,
@@ -191,11 +202,13 @@ router.post('/', canWrite, async (req, res, next) => {
         body.national_id,
         body.insurance_number,
         body.notes,
+        body.father_name || null,
+        body.book_number || null,
       ]
     );
     const patient = { ...rows[0], flags: [] };
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'patient_created',
       entity: 'patient',
@@ -253,7 +266,7 @@ router.patch('/:id', canWrite, async (req, res, next) => {
       });
     }
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'patient_updated',
       entity: 'patient',
@@ -281,7 +294,7 @@ router.delete('/:id', requireRole('admin'), async (req, res, next) => {
     );
     if (rows.length === 0) throw notFound('Patient not found');
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'patient_deleted',
       entity: 'patient',
@@ -320,7 +333,7 @@ router.post('/:id/flags', canWrite, async (req, res, next) => {
       [id, flagType, label, req.user.id]
     );
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'flag_added',
       entity: 'patient',
@@ -348,7 +361,7 @@ router.delete('/:id/flags/:flagId', canWrite, async (req, res, next) => {
     );
     if (rows.length === 0) throw notFound('Flag not found');
 
-    audit({
+    await audit({
       userId: req.user.id,
       action: 'flag_removed',
       entity: 'patient',

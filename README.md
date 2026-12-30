@@ -23,7 +23,8 @@ docker compose up -d
 # 2. Backend — terminal 1
 cd server
 npm install
-copy .env.example .env      # then set a real JWT_SECRET
+Copy-Item .env.example .env # then set JWT_SECRET and ADMIN_PASSWORD
+# For the disposable demo only, set DEMO_SEED=true and ADMIN_PASSWORD=Admin123!
 npm run migrate             # apply DB migrations
 npm run seed                # admin + demo staff, patients, schedules, price list
 npm run dev                 # http://localhost:3001
@@ -48,9 +49,12 @@ Nguyen), Mon–Fri schedules for both doctors, a 12-item price list, and a few
 appointments on the next weekday, so the app has data on first run. It is
 idempotent — re-running it never duplicates anything.
 
-> The admin credentials come from `server/.env` (`ADMIN_EMAIL` / `ADMIN_PASSWORD`)
-> and are only used the first time `npm run seed` runs. Change them before
-> seeding a shared environment.
+> The credentials above apply only when explicitly enabling `DEMO_SEED=true`.
+> Without it, seeding requires a 12-character or longer admin password and
+> creates no demo staff or patients. Existing accounts are never reset by seeding.
+
+See [deployment and recovery](deploy/README.md) for HTTPS deployment, backups,
+session settings, and migration guidance.
 
 ## Scripts
 

@@ -40,11 +40,11 @@ export function DashboardPage() {
       value: data ? String(data.in_clinic) : '—',
       note: 'Waiting or in consultation',
     },
-    {
+    ...(user?.role !== 'doctor' ? [{
       label: 'Revenue today',
       value: data ? fmtMoney(data.revenue_today) : '—',
       note: 'Payments recorded today',
-    },
+    }] : []),
     {
       label: 'Pending follow-ups',
       value: data ? String(data.pending_followups) : '—',
@@ -65,9 +65,9 @@ export function DashboardPage() {
           <Link className="btn btn-small" to="/appointments">
             Appointments
           </Link>
-          <Link className="btn btn-small" to="/billing">
+          {user?.role !== 'doctor' && <Link className="btn btn-small" to="/billing">
             Billing
-          </Link>
+          </Link>}
         </div>
       </div>
 
